@@ -6,12 +6,12 @@ Speech is offline, through the phone's TextToSpeech engine.
 ## Status
 
 - The text engine (`engine/`) is covered by unit tests, which pass.
-- The Android app (`app/`) has **not yet been compiled or run**. The first GitHub Actions run is its first build.
+- The Android app (`app/`) builds in GitHub Actions. It has not been run yet.
 - Nothing has been tested on a real phone.
 
 ## Get the APK
 
-Push to GitHub, open **Actions → Build APK**, and download the `VaaniTeacher-debug-apk` artifact.
+Open **Actions → Build APK**, and download the `VaaniTeacher-debug-apk` artifact.
 Locally: `./gradlew :engine:test :app:assembleDebug` (JDK 17 and Android SDK 35).
 
 On the phone, install Hindi and English (India) voice data in the text-to-speech settings.
