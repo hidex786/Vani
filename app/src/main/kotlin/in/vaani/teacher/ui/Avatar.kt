@@ -65,10 +65,10 @@ fun Avatar(speaking: Boolean, word: String, emotion: Emotion, modifier: Modifier
             Emotion.SAD -> 0.05f
             else -> 0f
         }
-        val raise = if (emotion in listOf(Emotion.EXCITED, Emotion.QUESTION, Emotion.HAPPY)) 0.03f else 0f
+        val raise = if (emotion in listOf(Emotion.EXCITED, Emotion.CURIOUS, Emotion.HAPPY)) 0.03f else 0f
         for (side in listOf(-1f, 1f)) {
             val eye = 0.5f + side * 0.13f
-            val lift = if (emotion == Emotion.QUESTION && side < 0) 0f else raise
+            val lift = if (emotion == Emotion.CURIOUS && side < 0) 0f else raise
             drawLine(ink, at(eye - side * 0.06f, 0.39f - lift - brow), at(eye + side * 0.06f, 0.39f - lift), w * 0.02f, StrokeCap.Round)
             if (blink || emotion == Emotion.CALM) drawLine(ink, at(eye - 0.035f, 0.47f), at(eye + 0.035f, 0.47f), w * 0.02f, StrokeCap.Round)
             else drawCircle(ink, w * if (emotion == Emotion.EXCITED) 0.042f else 0.032f, at(eye, 0.47f))

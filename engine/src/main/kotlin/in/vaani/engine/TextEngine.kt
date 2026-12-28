@@ -13,28 +13,76 @@ class TextEngine(private val options: EngineOptions = EngineOptions()) {
         val marker: Boolean = MARKER.containsMatchIn(bare)
     }
 
-    fun process(source: String): List<Segment> {
+    /** What carries over from one block of a long text to the next. */
+    data class State(
+        val emotion: Emotion = Emotion.NORMAL,
+        val intensity: Int = 50,
+        val sentence: Int = 0,
+        val sinceFiller: Int = 0,
+        val fillers: Int = 0,
+    )
+
+    data class Result(val segments: List<Segment>, val state: State)
+
+    fun process(source: String): List<Segment> = process(source, State()).segments
+
+    /** [offset] is where [source] starts in the whole text; word positions are shifted by it. */
+    fun process(source: String, state: State, offset: Int = 0): Result {
         // Same length as the source, so every offset still points into the original.
         val text = buildString(source.length) {
             for (c in source) append(if (c in '०'..'९') '0' + (c - '०') else c)
         }
-        var offset = 0
-        val lines = text.split('\n').map { Line(offset, it).also { _ -> offset += it.length + 1 } }
+        var at = 0
+        val lines = text.split('\n').map { Line(at, it).also { _ -> at += it.length + 1 } }
         val fallback = if (source.any { it in '०'..'९' }) Lang.HI else Lang.EN
-        return Run(majority(text, fallback), lines).run()
+        val run = Run(majority(text, fallback), lines, state)
+        var segments: List<Segment> = run.run()
+        if (offset != 0) segments = segments.map { s ->
+            s.copy(
+                words = s.words.map { if (it.start < 0) it else it.copy(start = it.start + offset, end = it.end + offset) },
+                cell = s.cell?.let { it.copy(table = it.table + offset) },
+            )
+        }
+        return Result(segments, run.state())
     }
 
-    private inner class Run(val docLang: Lang, val lines: List<Line>) {
+    private inner class Run(val docLang: Lang, val lines: List<Line>, initial: State) {
         val out = ArrayList<Segment>()
         val words = ArrayList<Word>()
-        var emotion = Emotion.NORMAL
+        var emotion = initial.emotion
+        var intensity = initial.intensity
         var heading = false
-        var sentence = 0
+        var sentence = initial.sentence
         var lang = docLang
+        var cell: CellRef? = null
+        var sinceFiller = initial.sinceFiller
+        var fillers = initial.fillers
+        /** True while the next segment may start with a teacher-style word. */
+        var linkable = false
+
+        fun state() = State(emotion, intensity, sentence, sinceFiller, fillers)
 
         fun run(): List<Segment> {
-            for ((n, line) in lines.withIndex()) {
+            var n = -1
+            while (++n < lines.size) {
+                val line = lines[n]
+                if (QUIZ_START.matches(line.bare)) {
+                    // Quiz blocks are never read here: that would give the answers away.
+                    flush(0)
+                    val stop = (n + 1 until lines.size).firstOrNull { QUIZ_END.matches(lines[it].bare) }
+                    n = stop ?: (lines.size - 1)
+                    linkable = false
+                    continue
+                }
+                val tableTag = TABLE_START.matchEntire(line.bare)
+                if (tableTag != null) {
+                    flush(0)
+                    n = table(n, tableTag.groupValues[1].equals("vertical", ignoreCase = true))
+                    linkable = false
+                    continue
+                }
                 if (line.blank) {
+                    linkable = false
                     tags(line.text)
                     flush(0)
                     if (out.lastOrNull()?.heading != true) raise(p.paragraph)
@@ -55,9 +103,64 @@ class TextEngine(private val options: EngineOptions = EngineOptions()) {
                     }
                 )
                 sentence++
+                if (heading || line.marker) linkable = false
                 heading = false
             }
             return out
+        }
+
+        /** Reads the table that starts at line [from] and returns its last line. */
+        private fun table(from: Int, vertical: Boolean): Int {
+            tags(lines[from].text)
+            var last = from
+            val rows = ArrayList<List<Pair<Int, String>>>()
+            for (k in from + 1 until lines.size) {
+                val line = lines[k]
+                if (TABLE_END.matches(line.bare)) { last = k; break }
+                last = k
+                if (line.blank) continue
+                var at = line.start
+                rows.add(line.text.split(';').map { part -> (at to part).also { at += part.length + 1 } })
+            }
+            val header = rows.firstOrNull() ?: return last
+            val id = lines[from].start
+
+            fun read(row: Int, column: Int) {
+                val (at, value) = rows[row].getOrNull(column) ?: return
+                cell = CellRef(id, row, column)
+                val name = header.getOrNull(column)
+                if (row > 0 && name != null) {
+                    // The header is announced, not highlighted: the current cell is the value.
+                    val before = words.size
+                    lineTokens(name.second, name.first)
+                    for (i in before until words.size) words[i] = words[i].copy(start = -1, end = -1)
+                    flush(p.bracket)
+                }
+                lineTokens(value, at)
+                flush(p.comma)
+            }
+
+            if (vertical) {
+                for (column in header.indices) {
+                    for (row in rows.indices) read(row, column)
+                    raise(p.stop)
+                }
+            } else {
+                for (row in rows.indices) {
+                    for (column in rows[row].indices) read(row, column)
+                    raise(p.stop)
+                }
+            }
+            raise(p.paragraph)
+            cell = null
+            sentence++
+            return last
+        }
+
+        private fun lineTokens(s: String, base: Int) {
+            lang = majority(TAG.replace(s, " "), docLang)
+            var i = 0
+            while (i < s.length) i = if (s[i].isWhitespace()) i + 1 else token(s, i, base)
         }
 
         private fun isHeading(n: Int): Boolean {
@@ -75,7 +178,10 @@ class TextEngine(private val options: EngineOptions = EngineOptions()) {
         }
 
         private fun tags(s: String) {
-            for (m in TAG.findAll(s)) Emotion.fromTag(m.groupValues[1])?.let { emotion = it }
+            for (m in TAG.findAll(s)) Emotion.parse(m.groupValues[1])?.let { (e, level) ->
+                emotion = e
+                intensity = level
+            }
         }
 
         private fun flush(pause: Int, intonation: Intonation = Intonation.FLAT) {
@@ -83,8 +189,28 @@ class TextEngine(private val options: EngineOptions = EngineOptions()) {
                 if (pause > 0) raise(pause)
                 return
             }
-            out.add(Segment(words.toList(), pause, emotion, intonation, heading, sentence))
+            val gesture = when {
+                heading -> Gesture.POINT
+                out.lastOrNull()?.emotion != emotion -> emotion.gesture
+                intonation == Intonation.QUESTION -> Gesture.THINK
+                else -> Gesture.NONE
+            }
+            teacherWord()
+            out.add(Segment(words.toList(), pause, emotion, intonation, heading, sentence, intensity, gesture, cell))
+            // Only a finished sentence may be followed by a linking word.
+            linkable = intonation == Intonation.STATEMENT && !heading && cell == null
             words.clear()
+        }
+
+        private fun teacherWord() {
+            val style = options.teacherStyle
+            if (style == TeacherStyle.OFF || options.exactReading || !linkable || heading || cell != null) return
+            if (++sinceFiller < (if (style == TeacherStyle.LOW) 5 else 3)) return
+            if (words.first().spoken.lowercase() in NO_FILLER) return
+            val l = words.first().lang
+            val choices = if (l == Lang.HI) listOf("और", "तो", "अच्छा") else listOf("And", "So", "Okay")
+            words.add(0, Word(choices[fillers++ % choices.size], l))
+            sinceFiller = 0
         }
 
         private fun raise(pause: Int) {
@@ -166,12 +292,18 @@ class TextEngine(private val options: EngineOptions = EngineOptions()) {
             }
 
             at(TAG)?.let { m ->
-                val next = Emotion.fromTag(m.groupValues[1])
-                if (next != null && next != emotion) { flush(p.comma); emotion = next }
+                val next = Emotion.parse(m.groupValues[1])
+                if (next != null && (next.first != emotion || next.second != intensity)) {
+                    flush(p.comma)
+                    emotion = next.first
+                    intensity = next.second
+                }
                 return m.range.last + 1
             }
             for ((abbr, full) in Definitions.abbreviations) {
-                if (s.startsWith(abbr, i) && (i == 0 || !s[i - 1].isLetter())) {
+                // "No." is an abbreviation only before a number; otherwise it is the word "no".
+                val numberOnly = abbr == "No." && s.drop(i + abbr.length).trimStart().firstOrNull()?.isDigit() != true
+                if (!numberOnly && s.startsWith(abbr, i) && (i == 0 || !s[i - 1].isLetter())) {
                     say(full, base + i, base + i + abbr.length, if (abbr[0] in 'ऀ'..'ॿ') Lang.HI else Lang.EN)
                     return i + abbr.length
                 }
@@ -223,7 +355,20 @@ class TextEngine(private val options: EngineOptions = EngineOptions()) {
                 }
                 return done(m, spoken)
             }
-            at(ORDINAL)?.let { m -> return done(m, Numbers.ordinal(m.groupValues[1].toLong(), lang)) }
+            at(HINDI_ORDINAL)?.let { m ->
+                val (n, suffix) = m.destructured
+                val form = when (suffix) {
+                    "ली", "री", "थी", "ठी", "वीं" -> Numbers.Form.FEMININE
+                    "ले", "रे", "थे", "ठे", "वें" -> Numbers.Form.OBLIQUE
+                    else -> Numbers.Form.MASCULINE
+                }
+                return done(m, Numbers.ordinal(n.toLong(), Lang.HI, form), Lang.HI)
+            }
+            at(ORDINAL)?.let { m ->
+                val next = HINDI.find(s, m.range.last + 1)?.takeIf { s.substring(m.range.last + 1, it.range.first).isBlank() }?.value
+                val form = if (next in FEMININE_NOUNS) Numbers.Form.FEMININE else Numbers.Form.MASCULINE
+                return done(m, Numbers.ordinal(m.groupValues[1].toLong(), lang, form))
+            }
             at(FRACTION)?.let { m ->
                 val a = m.groupValues[1].toLong()
                 val b = m.groupValues[2].toLong()
@@ -247,7 +392,8 @@ class TextEngine(private val options: EngineOptions = EngineOptions()) {
             }
             if (i == 0 || !s[i - 1].isLetter()) at(INITIAL)?.let { m -> return done(m, m.value.dropLast(1), Lang.EN) }
             at(ACRONYM)?.let { m -> return done(m, m.value.replace(".", " "), Lang.EN) }
-            at(HINDI)?.let { m -> return done(m, m.value, Lang.HI) }
+            // A vowel sign or mark on its own, as in an alphabet lesson, is read by its name.
+            at(HINDI)?.let { m -> return done(m, Definitions.marks[m.value] ?: m.value, Lang.HI) }
             at(LATIN)?.let { m ->
                 val w = m.value
                 if (ROMAN_CONTEXT.containsMatchIn(s.substring(0, i)) && w == w.uppercase()) {
@@ -333,6 +479,13 @@ class TextEngine(private val options: EngineOptions = EngineOptions()) {
     }
 
     companion object {
+        private val QUIZ_START = Regex("\\(\\s*quiz\\s*\\)", RegexOption.IGNORE_CASE)
+        private val QUIZ_END = Regex("\\(\\s*end quiz\\s*\\)", RegexOption.IGNORE_CASE)
+        private val TABLE_START = Regex("\\(\\s*table\\s+(horizontal|vertical)\\s*\\)", RegexOption.IGNORE_CASE)
+        private val TABLE_END = Regex("\\(\\s*end table\\s*\\)", RegexOption.IGNORE_CASE)
+        private val HINDI_ORDINAL = Regex("(\\d{1,4})(ला|ली|ले|रा|री|रे|था|थी|थे|ठा|ठी|ठे|वाँ|वां|वीं|वें)(?![\\u0900-\\u0963])")
+        private val FEMININE_NOUNS = setOf("कक्षा", "बार", "मंज़िल", "श्रेणी", "पंक्ति", "तारीख", "शताब्दी")
+        private val NO_FILLER = setOf("and", "so", "okay", "but", "also", "और", "तो", "अच्छा", "लेकिन", "पर", "फिर")
         private val TAG = Regex("\\{([^\\{\\}\\n]*)\\}")
         private val LEADING_TAG = Regex("\\s*\\{[^\\{\\}\\n]*\\}")
         private val MARKER = Regex("^\\s*(\\d{1,3}(?=[.)](?:\\s|$))|[ivx]{1,6}(?=[.)]\\s)|[IVX]{1,6}(?=[.)]\\s)|[a-z](?=[.)]\\s)|[A-Z](?=\\))|[क-ह](?=\\))|[★☆●○•■□▲△◆◇]|[-*](?=\\s))[.)]?\\s*")

@@ -31,10 +31,24 @@ object Numbers {
         return if (rest == 0L) head else head + " " + cardinal(rest, l)
     }
 
-    fun ordinal(n: Long, l: Lang): String {
-        if (l == Lang.HI) return when (n) {
-            1L -> "पहला"; 2L -> "दूसरा"; 3L -> "तीसरा"; 4L -> "चौथा"; 6L -> "छठा"
-            else -> cardinal(n, l) + "वाँ"
+    /** Hindi ordinals agree with the noun: पहला (कमरा), पहली (बार), पहले (दिन). */
+    enum class Form { MASCULINE, FEMININE, OBLIQUE }
+
+    fun ordinal(n: Long, l: Lang, form: Form = Form.MASCULINE): String {
+        if (l == Lang.HI) {
+            fun pick(m: String, f: String, o: String) = when (form) {
+                Form.MASCULINE -> m
+                Form.FEMININE -> f
+                Form.OBLIQUE -> o
+            }
+            return when (n) {
+                1L -> pick("पहला", "पहली", "पहले")
+                2L -> pick("दूसरा", "दूसरी", "दूसरे")
+                3L -> pick("तीसरा", "तीसरी", "तीसरे")
+                4L -> pick("चौथा", "चौथी", "चौथे")
+                6L -> pick("छठा", "छठी", "छठे")
+                else -> cardinal(n, l) + pick("वाँ", "वीं", "वें")
+            }
         }
         val c = cardinal(n, l)
         val cut = maxOf(c.lastIndexOf(' '), c.lastIndexOf('-')) + 1

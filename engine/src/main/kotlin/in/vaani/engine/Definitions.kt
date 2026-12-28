@@ -25,5 +25,10 @@ object Definitions {
     }
     val abbreviations: Map<String, String> by lazy { strings(hi["abbreviations"]) + strings(en["abbreviations"]) }
     val exceptions: Map<String, String> by lazy { strings(en["exceptions"]) }
+    /** Names of vowel signs and marks, from the "chars" table in hi.json. */
+    val marks: Map<String, String> by lazy {
+        (hi["chars"] as Map<*, *>).entries.filter { (it.value as Map<*, *>)["kind"] in setOf("matra", "mark") }
+            .associate { it.key as String to (it.value as Map<*, *>)["name"] as String }
+    }
     val hinglish: Map<String, String> by lazy { strings(load("hinglish.json")) }
 }
