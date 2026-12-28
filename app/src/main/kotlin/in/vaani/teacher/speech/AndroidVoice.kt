@@ -15,6 +15,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
@@ -125,7 +126,7 @@ class AndroidVoice(context: Context) : VoiceProvider {
                 .sortedWith(compareByDescending<Voice> { it.locale.country == "IN" }.thenByDescending { it.quality })
                 .firstOrNull()
         }
-        if (voice != null) tts.voice = voice else tts.language = locale
+        if (voice != null) tts.setVoice(voice) else tts.setLanguage(locale)
         val s = chunk.source
         val lift = if (s.intonation == Intonation.QUESTION && chunk.last) 1.05f else 1f
         tts.setSpeechRate(s.emotion.rate * speed)
@@ -140,6 +141,7 @@ class AndroidVoice(context: Context) : VoiceProvider {
         else "Install ${missing.joinToString { it.second }} voice data in your phone's text-to-speech settings."
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun speak(segments: List<Segment>, speed: Float) {
         stop()
         if (segments.isEmpty()) return

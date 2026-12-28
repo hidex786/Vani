@@ -333,8 +333,8 @@ class TextEngine(private val options: EngineOptions = EngineOptions()) {
     }
 
     companion object {
-        private val TAG = Regex("\\{([^{}\\n]*)\\}")
-        private val LEADING_TAG = Regex("\\s*\\{[^{}\\n]*\\}")
+        private val TAG = Regex("\\{([^\\{\\}\\n]*)\\}")
+        private val LEADING_TAG = Regex("\\s*\\{[^\\{\\}\\n]*\\}")
         private val MARKER = Regex("^\\s*(\\d{1,3}(?=[.)](?:\\s|$))|[ivx]{1,6}(?=[.)]\\s)|[IVX]{1,6}(?=[.)]\\s)|[a-z](?=[.)]\\s)|[A-Z](?=\\))|[क-ह](?=\\))|[★☆●○•■□▲△◆◇]|[-*](?=\\s))[.)]?\\s*")
         private val NUMBERED = Regex("^\\d+(\\.\\d+)*[.)]?\\s+\\p{L}")
         private val SENTENCE_END = Regex("[।॥?!]|\\.(?=\\s|$)")

@@ -113,7 +113,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return engine().process(text).groupBy { it.sentence }.values.mapNotNull { group ->
             val words = group.filterNot { it.heading }.flatMap { it.words }.filter { it.start >= 0 }
             if (words.isEmpty()) null
-            else text.substring(words.minOf { it.start }, words.maxOf { it.end }) to group
+            else text.substring(words.minOf { it.start }, words.maxOf { it.end })
+                .replace(Regex("\\{[^\\}]*\\}"), "") to group
         }
     }
 
@@ -156,7 +157,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun saveLesson() = viewModelScope.launch {
         val text = state.value.text
         if (text.isBlank()) return@launch
-        val title = text.lineSequence().first { it.isNotBlank() }.replace(Regex("\\{[^}]*\\}|#"), "").trim().take(40)
+        val title = text.lineSequence().first { it.isNotBlank() }.replace(Regex("\\{[^\\}]*\\}|#"), "").trim().take(40)
         dao.add(Lesson(title = title.ifEmpty { "Lesson" }, text = text))
         show("Lesson saved.")
     }
