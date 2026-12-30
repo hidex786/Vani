@@ -58,5 +58,7 @@ Take API keys from the user at run time. Never commit them.
 - **Long files** have no set limit, but they are copied into the app, so they need free storage.
   Texts over 50,000 characters cannot be edited in the app.
 - **Audio export** is WAV; texts over 30,000 characters export only the part on screen.
+- **Quiz answers** are hidden in the reading view and never spoken early, but **Edit** shows the
+  full text of a lesson, answers included.
 - **Dictation** scores typed text. Nothing records or scores your speech.
 - **Multiple files** play one after another only until the app is closed.

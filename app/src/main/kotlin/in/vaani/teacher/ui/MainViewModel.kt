@@ -120,6 +120,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun newText(text: String = "") {
         player.pause()
+        if (Quiz.parse(text).questions.isNotEmpty()) {
+            // Saved without opening the editor, which would show the answers.
+            viewModelScope.launch {
+                val id = save(null, null) { StringReader(text) }
+                state.update { it.copy(editor = null) }
+                player.open(id, 0, 0)
+            }
+            return
+        }
         state.update { it.copy(editor = Editor(null, text)) }
     }
 
@@ -206,7 +215,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // Quiz
 
-    private fun speakText(text: String) = player.say(TextEngine(player.options()).process(text))
+    // Quizzes are read exactly: no teacher-style words.
+    private fun speakText(text: String) = player.say(TextEngine(player.options().copy(exactReading = true)).process(text))
 
     fun startQuiz(text: String) {
         val parsed = Quiz.parse(text)
@@ -247,7 +257,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun readQuestion() {
         val run = state.value.quiz ?: return
         val q = run.questions[run.index]
-        speakText("{curious} " + q.prompt + "\n\n" + q.options.mapIndexed { i, o -> "${'A' + i}) $o" }.joinToString("\n"))
+        // End the question with a mark so that a short one is not announced as a heading.
+        val prompt = if (q.prompt.lastOrNull()?.let { it in "।॥.?!:" } == true) q.prompt else q.prompt + "?"
+        speakText("{curious} " + prompt + "\n\n" + q.options.mapIndexed { i, o -> "${'A' + i}) $o" }.joinToString("\n"))
     }
 
     fun choose(option: Int) {

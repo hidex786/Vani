@@ -24,6 +24,7 @@ import androidx.webkit.WebViewAssetLoader
 import `in`.vaani.engine.Emotion
 import `in`.vaani.engine.Segment
 import java.io.File
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 private const val HOST = "https://appassets.androidplatform.net"
@@ -59,6 +60,13 @@ fun Avatar(speaking: Boolean, word: String, segment: Segment?, reaction: Reactio
 
     fun call(script: String) = view?.evaluateJavascript("window.teacher && window.teacher.$script", null)
 
+    // If the page never reports that it is ready, do not leave an empty space.
+    LaunchedEffect(ready) {
+        if (!ready) {
+            delay(20_000)
+            failed = true
+        }
+    }
     LaunchedEffect(ready, speaking, word, emotion, segment?.intensity) {
         val state = JSONObject()
             .put("speaking", speaking).put("word", word)

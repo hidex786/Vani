@@ -242,7 +242,8 @@ private fun DictationCard(vm: MainViewModel, page: PlayerState) {
     val original = page.text.substring(words.minOf { it.start }, words.maxOf { it.end }).replace(Regex("\\{[^}]*\\}"), "")
 
     Text(tr("Sentence", "वाक्य") + " ${index + 1} / ${sentences.size}")
-    Button(onClick = { vm.player.say(group) }) { Text(tr("Listen", "सुनें")) }
+    // Only the written words are spoken, so that they match what is checked.
+    Button(onClick = { vm.player.say(group.map { s -> s.copy(words = s.words.filter { it.start >= 0 }) }) }) { Text(tr("Listen", "सुनें")) }
     OutlinedTextField(typed, { typed = it; checked = false }, Modifier.fillMaxWidth(),
         label = { Text(tr("Type what you hear", "जो सुनें वही लिखें")) })
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
