@@ -1,0 +1,6 @@
+teacher.vrm is "VRM1_Constraint_Twist_Sample" from https://github.com/pixiv/three-vrm
+(c) 2022 pixiv Inc. Licensed under the VRM Public License 1.0 (https://vrm.dev/licenses/1.0/).
+Its embedded settings allow redistribution and modification; credit is not required.
+Unmodified.
+
+bundle.js is built from avatar-web/ and contains three.js (MIT) and @pixiv/three-vrm (MIT).

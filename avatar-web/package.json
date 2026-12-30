@@ -1,0 +1,14 @@
+{
+  "name": "vaani-avatar",
+  "private": true,
+  "scripts": {
+    "build": "esbuild main.js --bundle --minify --format=iife --target=chrome80 --outfile=../app/src/main/assets/avatar/bundle.js"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "3.5.4",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.0"
+  }
+}

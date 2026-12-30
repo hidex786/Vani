@@ -6,3 +6,5 @@ local.properties
 *.jks
 .idea/
 *.iml
+node_modules/
+app/src/main/assets/avatar/bundle.js
